@@ -6,6 +6,7 @@ functionality across many package managers.
 """
 
 import dataclasses
+import os
 import pathlib
 import re
 import shutil
@@ -312,25 +313,35 @@ def whichprovides(filepath: typing.Union[str, list[str]]) -> dict[str, ProvidedB
     else:
         filepaths = filepath
 
-    # Link between the original path to the resolved
-    # path and then allocate a structure for results.
-    resolved_filepaths = {
-        str(pathlib.Path(filepath).resolve()): filepath for filepath in filepaths
+    # Package databases can list a file under a symlinked directory, for
+    # example "/lib" -> "/usr/lib" on usrmerge systems, so a path that is
+    # given as-is can match where its resolved path doesn't. Prefer the
+    # resolved path, which names the file that the package provides, and
+    # only use the path as given when the resolved one isn't found.
+    candidates = {
+        filepath: list(
+            dict.fromkeys(
+                [str(pathlib.Path(filepath).resolve()), os.path.abspath(filepath)]
+            )
+        )
+        for filepath in filepaths
     }
     filepath_provided_by: dict[str, ProvidedBy] = {}
     for package_provider in _package_providers():
-        remaining = set(resolved_filepaths) - set(filepath_provided_by)
+        remaining = [fp for fp in candidates if fp not in filepath_provided_by]
         if not remaining:
             break
         if not package_provider.is_available():
             continue
-        results = package_provider.whichprovides(remaining)
-        filepath_provided_by.update(results)
+        lookups = {path for filepath in remaining for path in candidates[filepath]}
+        results = package_provider.whichprovides(lookups)
+        for filepath in remaining:
+            for path in candidates[filepath]:
+                if path in results:
+                    filepath_provided_by[filepath] = results[path]
+                    break
 
-    return {
-        resolved_filepaths[filepath]: value
-        for filepath, value in filepath_provided_by.items()
-    }
+    return filepath_provided_by
 
 
 def _main():
