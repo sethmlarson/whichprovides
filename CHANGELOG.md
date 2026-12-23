@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* Fixed the APK provider splitting package names that contain a hyphen,
+  such as `krb5-libs`, at the first hyphen.
+
 ## 0.4.0
 
 * Added support for multiple file paths to CLI.
